@@ -16,7 +16,7 @@ import sys
 
 import numpy as np
 
-KAPPA_MINUS_ONE = {1: 0.416132, 2: 0.468210}
+KAPPA_MINUS_ONE = {1: 0.982358, 2: 1.064179}
 
 
 def main() -> None:

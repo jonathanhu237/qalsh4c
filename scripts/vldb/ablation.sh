@@ -4,7 +4,8 @@
 # (cont4), QALSH's own test on every new candidate (within, gamma = c^2) and the round rule with end-of-round tests
 # (roundend, gamma = c). Each rule uses the T it certifies at eps = delta = 0.1. Run rep of every rule uses the seed
 # 1000 + rep, so the rules are compared on the same projections. Cold runs at 24 threads: ABL_RUNS (20) per cell, and
-# 3 for the round-end rule, whose runs are capped at 600 s.
+# 3 for the round-end rule, whose runs are capped at 600 s. ABL_RULES selects the rules; gsweep.sh adds the stopping
+# ratios gamma = c^1.25 (g125) and c^1.75 (g175) on the same seeds.
 set -u
 source $(dirname $(readlink -f $0))/common.sh
 OUT=$V/ablation.txt
@@ -16,11 +17,13 @@ for ds in ${@:-$LINEUP}; do
   cat ${DIR[$ds]}/A.bin ${DIR[$ds]}/B.bin > /dev/null
   for p in 1 2; do
     ex=$(exact_file $ds $p)
-    for rule in cont2 main cont4 within roundend; do
+    for rule in ${ABL_RULES:-cont2 main cont4 within roundend}; do
       case $rule in
         cont2) opt="--qalsh-continuous-ratio 2" ;;
         main) opt="" ;;
         cont4) opt="--qalsh-continuous-ratio 4" ;;
+        g125) opt="--qalsh-continuous-ratio $G125" ;;
+        g175) opt="--qalsh-continuous-ratio $G175" ;;
         within) opt="$WITHIN" ;;
         roundend) opt="$ROUNDEND" ;;
       esac

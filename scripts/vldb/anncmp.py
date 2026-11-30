@@ -7,8 +7,8 @@ For each crude-distance file w (one per ANN setting):
   IS error    mean, 95th percentile and max of |eta - C| / C over --repeats samples of size T (ANN-IS), using the
               exact distances of the sampled vectors (same estimates as computing them),
   IS time     one real run of the sampling stage at each T (load + sampling + exact queries of the sampled vectors).
-Uniform sampling, and quadtree weights when given (no upper-bound pruning: they are not upper bounds), get the same
-at each T of --uniform-T. QALSH4C gets the IS error from the crude distances saved by the randomness runs (one draw
+Uniform sampling, and quadtree weights when given (distances to target vectors, so upper bounds that --upper-bounds
+lets the sampling stage prune with, as in the live quadtree runs), get the same at each T of --uniform-T. QALSH4C gets the IS error from the crude distances saved by the randomness runs (one draw
 of projections per file) at each certified T, and one real sampling-stage run per T. One record "load" holds the
 time to read A as the ANN scripts read it, which the end-to-end time of ANN-IS adds (its sampling stage reads B).
 
@@ -85,6 +85,8 @@ def main() -> None:
     parser.add_argument("--upper-bounds", action="store_true",
                         help="pass --upper-bounds to precomputed ANN and QALSH weights, so the sampling stage prunes "
                              "with them as the live QALSH4C run does (binaries from 2026-11-25 on)")
+    parser.add_argument("--quadtree-only", action="store_true",
+                        help="write only the quadtree records (quadtree_mt.sh reruns them with the parallel quadtree)")
     args = parser.parse_args()
     bound = ["--upper-bounds"] if args.upper_bounds else []
     os.makedirs(args.out, exist_ok=True)
@@ -100,13 +102,14 @@ def main() -> None:
 
     with open(os.path.join(args.dataset, "metadata.json")) as f:
         meta = json.load(f)
-    start = time.perf_counter()
-    np.fromfile(os.path.join(args.dataset, "A.bin"), dtype=np.float32).reshape(meta["num_points"]["a"], -1)
-    emit({"method": "load", "tag": "load", "load_a_s": time.perf_counter() - start})
+    if not args.quadtree_only:
+        start = time.perf_counter()
+        np.fromfile(os.path.join(args.dataset, "A.bin"), dtype=np.float32).reshape(meta["num_points"]["a"], -1)
+        emit({"method": "load", "tag": "load", "load_a_s": time.perf_counter() - start})
 
     wdir = os.path.join(args.out, "weights", args.name)
-    specs = args.ann
-    if args.reuse_weights:
+    specs = [] if args.quadtree_only else args.ann
+    if args.reuse_weights and not args.quadtree_only:
         wdir = args.reuse_weights
         specs = [None]
     for spec in specs:
@@ -133,16 +136,17 @@ def main() -> None:
                       "stage_s": stage_seconds(args.binary, args.dataset, ["precomputed", "-f", path, *bound], t)})
 
     for t in sorted(set(args.uniform_T)):
-        err = errors(args.binary, args.dataset, args.exact, ["uniform"], t, args.repeats, ch)
-        emit({"method": "uniform", "tag": "uniform", "T": t, **summary(err),
-              "stage_s": stage_seconds(args.binary, args.dataset, ["uniform"], t)})
+        if not args.quadtree_only:
+            err = errors(args.binary, args.dataset, args.exact, ["uniform"], t, args.repeats, ch)
+            emit({"method": "uniform", "tag": "uniform", "T": t, **summary(err),
+                  "stage_s": stage_seconds(args.binary, args.dataset, ["uniform"], t)})
         if args.quadtree_weights:
-            source = ["precomputed", "-f", args.quadtree_weights]
+            source = ["precomputed", "-f", args.quadtree_weights, *bound]
             err = errors(args.binary, args.dataset, args.exact, source, t, args.repeats, ch)
             emit({"method": "quadtree", "tag": "quadtree", "T": t, **summary(err),
                   "stage_s": stage_seconds(args.binary, args.dataset, source, t)})
 
-    if args.qalsh_weights:
+    if args.qalsh_weights and not args.quadtree_only:
         files = sorted(glob.glob(os.path.join(args.qalsh_weights, "run*.bin")))[:args.qalsh_runs]
         per_run = max(1, args.repeats // len(files))
         for t in args.T:

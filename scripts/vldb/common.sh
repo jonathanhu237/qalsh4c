@@ -8,6 +8,9 @@ BIN=${VLDB_BIN:-$BIN}
 KAPPA=${VLDB_KAPPA:-$F/kappa.txt}
 tval() { grep "^${2:-main} norm=$1 c=${3:-2} epsilon=${4:-0.1} " $KAPPA | grep -o " T=[0-9]*" | cut -d= -f2; }
 kval() { grep "^${2:-main} norm=$1 c=${3:-2} epsilon=0.1 " $KAPPA | grep -o "kappa_up=[0-9.]*" | cut -d= -f2; }
+# The stopping ratios gamma = c^1.25 and c^1.75 at c = 2 of the exponent sweep (gsweep.sh).
+G125=2.3784142
+G175=3.3635857
 # Extra options of the round-end rule in the ablation (v2.sh may add --qalsh-mid-round-ratio 0).
 ROUNDEND="$ROUNDEND ${VLDB_ROUNDEND_EXTRA:-}"
 # A file roundend_extra in the run directory adds options too, so the rule can be chosen while a chain runs.
