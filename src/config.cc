@@ -171,6 +171,16 @@ void QalshConfig::Regularize([[maybe_unused]] unsigned int num_points, float nor
 
     float alpha = (eta * p1 + p2) / (1.0F + eta);
     collision_threshold = static_cast<unsigned int>(std::ceil(alpha * static_cast<float>(num_hash_tables)));
+    // Direct m and l for the ablation of the lines and the threshold (both must be given).
+    if (Global::kQalshLines != 0 || Global::kQalshCollisionThreshold != 0) {
+        if (Global::kQalshLines == 0 || Global::kQalshCollisionThreshold == 0 ||
+            Global::kQalshCollisionThreshold >= Global::kQalshLines) {
+            Log::error("--qalsh-lines and --qalsh-threshold must be given together with 1 <= l < m, got m = {}, l = {}",
+                       Global::kQalshLines, Global::kQalshCollisionThreshold);
+        }
+        num_hash_tables = Global::kQalshLines;
+        collision_threshold = Global::kQalshCollisionThreshold;
+    }
     if (collision_threshold == 0 || collision_threshold > num_hash_tables) {
         Log::error("Invalid QALSH parameters: m = {}, l = {}", num_hash_tables, collision_threshold);
     }

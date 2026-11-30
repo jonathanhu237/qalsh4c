@@ -30,8 +30,8 @@ struct SamplingOptions {
     unsigned int num_samples_default{0};  // T for both directions; 0 lets QALSH weights choose T from epsilon, delta
     unsigned int num_samples_ab{0};       // T for A -> B (overrides num_samples_default)
     unsigned int num_samples_ba{0};       // T for B -> A (overrides num_samples_default)
-    float epsilon{Global::kQalsh4cEpsilon};
-    float delta{Global::kQalsh4cDelta};
+    double epsilon{Global::kQalsh4cEpsilon};
+    double delta{Global::kQalsh4cDelta};
     bool use_cache{false};
     // Draw this many independent samples from the same weights; every estimate is logged.
     unsigned int repeats{1};

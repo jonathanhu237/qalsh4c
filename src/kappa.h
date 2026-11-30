@@ -12,7 +12,8 @@
 //     kappa = 1 + gamma * int_{1/gamma}^inf F(x) dx,    F(x) = Pr[Binomial(m, rho(x)) >= h],    h = m - l + 1,
 //
 // where rho(x) = 1 - p_col(1/x) is the probability that a vector at distance s misses one line at radius x s:
-// rho(x) = (2/pi) atan(2/(w x)) for l1 and erfc(w x / (2 sqrt 2)) for l2. The continuous front has gamma = c.
+// rho(x) = (2/pi) atan(2/(w x)) for l1 and erfc(w x / (2 sqrt 2)) for l2. The continuous front has its stopping ratio
+// gamma (c^1.5 by default).
 //
 // CertifyKappa evaluates an upper Riemann sum of the non-increasing F on a grid of dyadic points plus the closed-form
 // tail bound of Lemma 3, in interval arithmetic: every floating-point operation is widened by one unit in the last

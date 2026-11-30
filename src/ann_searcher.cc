@@ -43,10 +43,11 @@ qalsh::Metric ToLibraryMetric(float norm_order) {
     throw std::invalid_argument("unsupported norm order");
 }
 
-// The bfloat16 candidate filter leaves results unchanged; QALSH4C_COMPRESSED_FILTER=0 switches it off for checks.
+// The bfloat16 candidate filter leaves results unchanged but keeps a bfloat16 copy of B (half the size of B) for a
+// speedup of at most 5% on our workloads, so it is off; QALSH4C_COMPRESSED_FILTER=1 switches it on.
 bool UseCompressedFilter() {
     const char* value = std::getenv("QALSH4C_COMPRESSED_FILTER");
-    return value == nullptr || std::string(value) != "0";
+    return value != nullptr && std::string(value) == "1";
 }
 
 qalsh::IndexConfig MakeLibraryConfig(const QalshConfig& config, float norm_order, unsigned int num_points,
@@ -339,7 +340,8 @@ double QalshStoppingFactor(float approximation_ratio) {
 
 kappa::Parameters MakeKappaParameters(const QalshConfig& config, float norm_order) {
     if (Global::kQalshStopRule != "continuous" && !(Global::kInitialRadius <= 0x1p-149F)) {
-        // The round rules need R_0 at most every positive d(a, B); 2^-149 is at most any positive float32 distance.
+        // At R_0 = 2^-149 and c = 2, the first round accepts only a vector within 2^-148 of the query: a copy of it when
+        // every float32 coordinate is 0 or exceeds 2^-124 in magnitude, so the bound of the round rules holds.
         Log::error("The kappa bound of the round rules needs --initial-radius at most 2^-149 (1.4e-45).");
     }
     return kappa::Parameters{.norm = std::abs(norm_order - 1.0F) < Global::kEpsilon ? 1 : 2,

@@ -11,3 +11,5 @@ std::string Global::kQalshScanOrder = "distance";
 bool Global::kQalshCheckAfterRadiusAdvance = true;
 std::string Global::kQalshStopRule = "continuous";
 float Global::kQalshContinuousRatio = 0.0F;
+unsigned int Global::kQalshLines = 0;
+unsigned int Global::kQalshCollisionThreshold = 0;

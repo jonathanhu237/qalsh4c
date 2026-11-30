@@ -52,13 +52,14 @@ int main(int argc, char** argv) {
                    "Seed of the projections and the sampler, for paired runs of different rules (default: drawn)")
         ->check(CLI::NonNegativeNumber);
     app.add_option("--initial-radius", Global::kInitialRadius,
-                   "Starting radius R_0 of the round rules (2^-149 is valid for any float32 data and any c > 1)")
+                   "Starting radius R_0 of the round rules (at 2^-149 and c = 2, their bound needs every float32 coordinate to be 0 "
+                   "or above 2^-124 in magnitude)")
         // default_str, not default_val: CLI11 prints floats with std::to_string, which writes 2^-149 as 0.000000.
         ->default_str("1.4e-45 (2^-149)")
         ->check(CLI::PositiveNumber);
     app.add_flag("--qalsh-stop-within-round{false}", Global::kQalshStopAtRoundBoundary,
                  "With the round rule, check QALSH's stopping condition after every new candidate instead of after each "
-                 "complete round (QALSH's own test; gamma = c^2 instead of c)");
+                 "complete round (gamma = c^2 instead of c)");
     app.add_option("--qalsh-scan-order", Global::kQalshScanOrder,
                    "Order of the window entries inside a round of an in-memory QALSH query: quanta (a fixed number of "
                    "entries per table visit), distance (all tables advance together in distance from the query's "
@@ -80,9 +81,16 @@ int main(int argc, char** argv) {
         ->check(CLI::Range(1U, 1024U));
     app.add_option("--qalsh-stop-rule", Global::kQalshStopRule,
                    "Stopping rule of in-memory QALSH queries: round (the round rules) or continuous (with the distance "
-                   "scan order, stop once the best distance is at most c times the radius of the scan front)")
+                   "scan order, stop once the best distance is at most gamma times the radius of the scan front)")
         ->default_val(Global::kQalshStopRule)
         ->check(CLI::IsMember({"round", "continuous"}));
+    app.add_option("--qalsh-lines", Global::kQalshLines,
+                   "Number of random lines m, with --qalsh-threshold (0 keeps QALSH's rule with delta_Q = 1/e and "
+                   "beta = 1); the kappa bound and the sample size follow the chosen m and l")
+        ->default_val(Global::kQalshLines);
+    app.add_option("--qalsh-threshold", Global::kQalshCollisionThreshold,
+                   "Collision threshold l, with --qalsh-lines (0 keeps QALSH's rule)")
+        ->default_val(Global::kQalshCollisionThreshold);
     app.add_option("--qalsh-continuous-ratio", Global::kQalshContinuousRatio,
                    "With the continuous rule, stop once the best distance is at most this multiple gamma of the front's "
                    "radius (0 uses the default c^1.5; a larger multiple stops earlier and enlarges the sample size)")
@@ -199,10 +207,10 @@ int main(int argc, char** argv) {
     sampling->add_option("--num-samples-ab", num_samples_ab, "Number of samples for A->B direction (overrides -n)");
     sampling->add_option("--num-samples-ba", num_samples_ba, "Number of samples for B->A direction (overrides -n)");
 
-    float epsilon{0.0};
+    double epsilon{0.0};
     sampling->add_option("-e,--epsilon", epsilon, "Epsilon for the algorithm")->default_val(Global::kQalsh4cEpsilon);
 
-    float delta{0.0};
+    double delta{0.0};
     sampling->add_option("--delta", delta, "Failure probability for automatic QALSH sample count")
         ->default_val(Global::kQalsh4cDelta);
 

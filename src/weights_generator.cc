@@ -193,11 +193,24 @@ std::pair<Point, Point> ComputeBounds(const CombinedPoints& points, unsigned int
     Point lower(num_dimensions, std::numeric_limits<Coordinate>::infinity());
     Point upper(num_dimensions, -std::numeric_limits<Coordinate>::infinity());
 
-    for (std::size_t id = 0; id < points.size(); ++id) {
-        const Point& point = points[id];
+    // Each thread bounds its share of the points; minima and maxima do not depend on the order, so the result is the
+    // same for any number of threads.
+#pragma omp parallel
+    {
+        Point local_lower(num_dimensions, std::numeric_limits<Coordinate>::infinity());
+        Point local_upper(num_dimensions, -std::numeric_limits<Coordinate>::infinity());
+#pragma omp for schedule(static) nowait
+        for (std::size_t id = 0; id < points.size(); ++id) {
+            const Point& point = points[id];
+            for (unsigned int dimension = 0; dimension < num_dimensions; ++dimension) {
+                local_lower[dimension] = std::min(local_lower[dimension], point[dimension]);
+                local_upper[dimension] = std::max(local_upper[dimension], point[dimension]);
+            }
+        }
+#pragma omp critical
         for (unsigned int dimension = 0; dimension < num_dimensions; ++dimension) {
-            lower[dimension] = std::min(lower[dimension], point[dimension]);
-            upper[dimension] = std::max(upper[dimension], point[dimension]);
+            lower[dimension] = std::min(lower[dimension], local_lower[dimension]);
+            upper[dimension] = std::max(upper[dimension], local_upper[dimension]);
         }
     }
 
@@ -258,15 +271,21 @@ void AppendQuadtreeDfsOrder(const CombinedPoints& points, const std::vector<unsi
             subclusters.push_back(std::move(buckets[cell_number]));
         }
     } else {
+        // The keys are computed in parallel and grouped in the order of the cluster, so the DFS order does not
+        // depend on the number of threads.
+        std::vector<CellKey> keys(cluster.size());
+#pragma omp parallel for schedule(static)
+        for (std::size_t index = 0; index < cluster.size(); ++index) {
+            keys[index] = ComputeCellKey(points[cluster[index]], midpoint);
+        }
         std::unordered_map<CellKey, std::size_t, CellKeyHash> subcluster_by_key;
-        for (unsigned int point_id : cluster) {
-            CellKey key = ComputeCellKey(points[point_id], midpoint);
-            auto [it, inserted] = subcluster_by_key.emplace(key, subclusters.size());
+        for (std::size_t index = 0; index < cluster.size(); ++index) {
+            auto [it, inserted] = subcluster_by_key.emplace(keys[index], subclusters.size());
             if (inserted) {
-                cell_order.push_back(key);
+                cell_order.push_back(keys[index]);
                 subclusters.emplace_back();
             }
-            subclusters[it->second].push_back(point_id);
+            subclusters[it->second].push_back(cluster[index]);
         }
     }
 
@@ -457,6 +476,7 @@ std::vector<Weight> QuadtreeWeightsGenerator::Generate(const PointSetMetadata& f
         right_target_by_position[current_position] = dfs_order[current_target_position];
     }
 
+#pragma omp parallel for schedule(static)
     for (unsigned int source_id = 0; source_id < from_metadata.num_points; ++source_id) {
         const unsigned int source_position = dfs_position[source_id];
         const unsigned int left_target_id = left_target_by_position[source_position];

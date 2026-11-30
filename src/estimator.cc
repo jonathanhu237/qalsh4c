@@ -170,10 +170,10 @@ unsigned int SamplingEstimator::SampleCount(const PointSetMetadata& from, const 
     if (qalsh_weights_generator == nullptr) {
         Log::error("Only QALSH weights choose the sample count themselves; specify -n for other weights.");
     }
-    if (!(options_.epsilon > 0.0F)) {
+    if (!(options_.epsilon > 0.0)) {
         Log::error("Epsilon must be positive for automatic QALSH sampling.");
     }
-    if (!(options_.delta > 0.0F) || !(options_.delta < 1.0F)) {
+    if (!(options_.delta > 0.0) || !(options_.delta < 1.0)) {
         Log::error("Delta must be in (0, 1) for automatic QALSH sampling.");
     }
     const QalshConfig qalsh_config = qalsh_weights_generator->BuildConfig(from, to, norm_order, options_.use_cache);

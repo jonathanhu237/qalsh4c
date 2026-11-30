@@ -28,6 +28,12 @@ constexpr std::uint32_t kMaxReasonablePoints = 1U << 30;
 
 [[nodiscard]] bool IsFinite(float value) { return std::isfinite(value); }
 
+// The next radius R * growth. Near R_0 = 2^-149 the product can round back to R for growth < 1.5, so the radius then
+// moves to the next float instead; every larger radius grows by the factor as usual.
+[[nodiscard]] float NextRadius(float radius, float growth) {
+    return std::max(radius * growth, std::nextafter(radius, std::numeric_limits<float>::infinity()));
+}
+
 #if defined(__GNUC__) || defined(__clang__)
 [[gnu::always_inline]]
 #endif
@@ -444,9 +450,16 @@ BoundedDistance DistanceKernel(PointView lhs, PointView rhs, Distance upper_boun
 // kernel's double sum is at least S (1 - (d + 2) 2^-53). A computed bound above limit (1 + (d + 16) 2^-23) therefore
 // implies that the kernel's sum exceeds `limit`, and then the kernel rejects. Very large limits are left to the kernel,
 // so the float sums cannot overflow.
+//
+// The factors above hold for normal floats only. A result in the subnormal range, such as the square of a gap below
+// 2^-63, errs by up to 2^-150 in absolute terms, so the float sum can exceed its exact counterpart by about 4 d 2^-150
+// beyond those factors. Those factors use less than half of the margin, and the unused part, at least 28 u limit, is
+// far larger than that excess once limit >= 2^-100, so smaller positive limits are left to the kernel. A zero limit,
+// which the search never passes, would still reject soundly: a positive computed term needs |a - b'| > e.
 template <Metric Norm>
 [[nodiscard]] bool CompressedBoundRejects(const float* query, const std::uint16_t* target, std::size_t dimensions,
                                           bool exact_copy, double limit) {
+    if (limit > 0.0 && limit < 0x1p-100) return false;
     const double margin = 1.0 + (static_cast<double>(dimensions) + 16.0) * 0x1p-23;
     const double threshold_double = limit * margin;
     if (!(threshold_double < 0x1p100)) return false;
@@ -692,7 +705,7 @@ SearchResult SearchEngine::search(PointView query, std::uint32_t k, const Defaul
     float radius = metadata.qalsh.initial_radius;
     float bound = WindowBound(metadata.qalsh.bucket_width, radius);
     while (bound < gap) {
-        const float next_radius = radius * metadata.qalsh.radius_growth;
+        const float next_radius = NextRadius(radius, metadata.qalsh.radius_growth);
         if (!IsFinite(next_radius) || !(next_radius > radius)) break;
         radius = next_radius;
         bound = WindowBound(metadata.qalsh.bucket_width, radius);
@@ -764,7 +777,7 @@ SearchResult SearchEngine::search(PointView query, std::uint32_t k, const Defaul
     const auto end_round = [&] {
         if (!continuous && should_terminate()) return true;
         if (exhausted_tables == table_count) return true;
-        const float next_radius = radius * metadata.qalsh.radius_growth;
+        const float next_radius = NextRadius(radius, metadata.qalsh.radius_growth);
         Require(IsFinite(next_radius) && next_radius > radius, "strategy requested an invalid radius progression");
         radius = next_radius;
         bound = WindowBound(metadata.qalsh.bucket_width, radius);

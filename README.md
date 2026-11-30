@@ -64,7 +64,7 @@ Options of `estimate ... sampling`:
 | Option | Meaning |
 |---|---|
 | `-n` | Sample size T (otherwise QALSH weights take T from the certified kappa, `-e` and `--delta`) |
-| `--use-cache` | Reuse or write the crude distances in the dataset directory (`l<p>_qalsh_weights_A.bin`) |
+| `--use-cache` | Reuse or write the crude distances in the dataset directory (`l<p>_qalsh_weights_A.bin`). The file does not record c, gamma or the stopping rule: delete it after changing them, or the automatic T would not match the weights |
 | `--repeats R` | Draw R independent samples from the same weights; each estimate is logged |
 | `--exact-distances FILE` | Look up d(a, B) of the sampled vectors in a float64 file (from `--save-distances`) instead of computing them; the estimates are the same. Used by the accuracy experiments, which repeat the estimator many times |
 | `precomputed -f FILE` | Weights from a float32 file, for example saved crude distances or HNSW distances |
@@ -74,15 +74,25 @@ Global options of the QALSH search: `-T` threads, `--use-fixed-seed` or `--seed 
 comparison of the paper, `--qalsh-stop-rule round --qalsh-scan-order quanta --qalsh-advance-check false` (rounds
 R_t = R_0 c^t with end-of-round tests, gamma = c, with `--qalsh-mid-round-ratio 0` for pure end-of-round stops) plus
 `--qalsh-stop-within-round` (QALSH's test on every new candidate, gamma = c^2). The round rules start from
-`--initial-radius`, by default 2^-149 (at most any positive float32 distance). `kappa` takes the same options and
+`--initial-radius`, by default 2^-149 (with c = 2, their bound then needs every float32 coordinate to be 0 or above
+2^-124 in magnitude, as in all our data). `kappa` takes the same options and
 certifies the constant of the selected rule.
 
 ## Experiments
 
 `scripts/vldb/v3.sh` runs every experiment of the PVLDB paper, one phase after another, into one results directory:
 the cost table (`realcost.sh`), the 50-run randomness test (`randomness.sh`), ANN indexes and other sampling methods
-(`ann.sh`, `anncmp.py`, `ann_weights.py`), equal time (`equaltime.sh`), the stopping-rule ablation (`ablation.sh`),
+(`ann.sh`, `anncmp.py`, `ann_weights.py`), equal time (`equaltime.sh`), the stopping-rule ablation (`ablation.sh`,
+and `gsweep.sh` with `gamma_regret.py` for the exponents 1.25 and 1.75 of gamma = c^x),
 scaling (`dscaling.sh`, `bscaling.sh`), threads (`threads.sh`), the c sweep (`csweep.sh`), the eps sweep
-(`epsweep.py`) and memory (`memory.sh`). `summarize_vldb.py` and the `make_*_figure.py` scripts turn the results into
+(`epsweep.py`) and memory (`memory.sh`). `quadtree_mt.sh` reruns the quadtree baseline after its construction was
+parallelized (same weights, all 24 threads). `summarize_vldb.py` and the `make_*_figure.py` scripts turn the results into
 the tables and figures. `scripts/dasfaa/runs/README.md` describes the earlier DASFAA pipeline, whose helpers the VLDB
 scripts reuse.
+
+The times in the paper come from `nofilter.sh` (v4), which reruns every timed QALSH4C phase of v3 with the bfloat16
+candidate filter off, now the default (`QALSH4C_COMPRESSED_FILTER=1` turns it on). The filter never changes a crude
+distance but keeps a bfloat16 copy of B for a speedup of at most 5% (`sysabl.sh`, `bf16check.sh`, `memnf.sh`).
+`refnf.sh` compares the batched search with the plain one-entry-at-a-time search, `betaabl.sh` varies the budget
+fraction beta through `--qalsh-lines` and `--qalsh-threshold`, and `extra.sh` with `faissx.sh` adds the dimension
+sweep and the Trevi to Notre Dame dataset.
