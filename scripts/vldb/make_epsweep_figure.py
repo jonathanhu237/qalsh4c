@@ -6,7 +6,9 @@ cost runs (eps = 0.1) plus the change in the sampling stage from eps = 0.1 to ep
 same precomputed-weights path, so loading the vectors cancels). The error panels draw the range of the largest error
 over the datasets as a gray band with its top as a line, and the time panels draw one line per dataset.
 
-Usage: python3 make_epsweep_figure.py epsweep.jsonl OUT.tex COST_SUMMARY.json [COST_SUMMARY.json ...] [--placeholder]
+Usage: python3 make_epsweep_figure.py epsweep.jsonl OUT.tex COST_SUMMARY.json [COST_SUMMARY.json ...] [--column]
+       [--placeholder]
+  --column  one column wide: the two error panels above the two time panels, each row on one y scale
 """
 
 from __future__ import annotations
@@ -31,8 +33,9 @@ MARK = {"p53": "*", "trevi": "square*", "notredame": "triangle*", "flickr2coco":
 
 
 def main() -> None:
-    args = [a for a in sys.argv[1:] if a != "--placeholder"]
+    args = [a for a in sys.argv[1:] if a not in ("--placeholder", "--column")]
     placeholder = "--placeholder" in sys.argv
+    column = "--column" in sys.argv
     sweep_path, out_path, *cost_paths = args
     cost = {}
     for path in cost_paths:
@@ -64,8 +67,7 @@ def main() -> None:
     out.append(r"""\begin{document}
 \begin{tikzpicture}
 \begin{groupplot}[
-    group style={group size=4 by 1, horizontal sep=1.5cm},
-    width=4.5cm, height=3.9cm,
+    %s
     xmode=log, ymode=log, xmin=0.008, xmax=0.38, xtick={0.01,0.03,0.1,0.3}, xticklabels={0.01,0.03,0.1,0.3},
     ymajorgrids, grid style={black!10},
     axis x line*=bottom, axis y line*=left,
@@ -74,15 +76,26 @@ def main() -> None:
     xlabel={$\epsilon$},
 ]
 """)
+    if column:
+        layout = ("group style={group size=2 by 2, horizontal sep=0.3cm, vertical sep=0.7cm, "
+                  "y descriptions at=edge left, x descriptions at=edge bottom},\n    width=4.75cm, height=3.4cm,")
+    else:
+        layout = "group style={group size=4 by 1, horizontal sep=1.5cm},\n    width=4.5cm, height=3.9cm,"
+    out[-1] = out[-1] % layout
     panels = [("err", 1, r"Largest error, $\ell_1$", r"Error (\%)"), ("err", 2, r"Largest error, $\ell_2$", ""),
               ("rel", 1, r"Time, $\ell_1$", "Time / linear scan"), ("rel", 2, r"Time, $\ell_2$", "")]
     for k, (kind, p, title, ylabel) in enumerate(panels):
         opts = [f"title={{{title}}}"]
+        if column:
+            # Each row shares one y scale, so only the left panel of a row shows its y axis.
+            opts.append("ymin=0.03, ymax=60" if kind == "err" else "ymin=0.03, ymax=1.6")
         if ylabel:
             opts.append(f"ylabel={{{ylabel}}}")
         if k == 0:
-            opts.append(r"legend to name=epslegend, legend columns=4, legend cell align=left, legend style={draw=none,"
-                        r" font=\footnotesize, /tikz/every even column/.append style={column sep=8pt}}")
+            opts.append(r"legend to name=epslegend, legend columns=%d," % (3 if column else 4) +
+                        r" legend cell align=left, legend style={draw=none,"
+                        r" font=\footnotesize, /tikz/every even column/.append style={column sep=%dpt}}"
+                        % (5 if column else 8))
         out.append(r"\nextgroupplot[" + ", ".join(opts) + "]\n")
         if kind == "err":
             # The range of the largest error over the datasets, and its top.
@@ -105,12 +118,14 @@ def main() -> None:
             for d in datasets:
                 out.append(r"\addlegendimage{%s, mark=%s}\addlegendentry{%s}" % (CNAME[d], MARK[d], NAME[d]) + "\n")
             out.append(r"\addlegendimage{area legend, fill=band!25, draw=band!25}"
-                       r"\addlegendentry{Range of the largest error}" + "\n")
-            out.append(r"\addlegendimage{band, mark=*}\addlegendentry{Largest error}" + "\n")
+                       r"\addlegendentry{%s}" % ("Range over datasets" if column else "Range of the largest error")
+                       + "\n")
+            out.append(r"\addlegendimage{band, mark=*}\addlegendentry{%s}" % ("Largest" if column else "Largest error")
+                       + "\n")
             out.append(r"\addlegendimage{black!60, dashed}\addlegendentry{$\epsilon$ or linear scan}" + "\n")
     out.append("\\end{groupplot}\n")
-    out.append(r"\node[anchor=south] at ($(group c1r1.north west)!0.5!(group c4r1.north east)+(0,12pt)$)"
-               r" {\pgfplotslegendfromname{epslegend}};" + "\n")
+    out.append(r"\node[anchor=south] at ($(group c1r1.north west)!0.5!(group c%dr1.north east)+(0,12pt)$)"
+               % (2 if column else 4) + r" {\pgfplotslegendfromname{epslegend}};" + "\n")
     if placeholder:
         out.append(r"\node[red, opacity=0.45, font=\Huge\bfseries] at (current bounding box.center) {PLACEHOLDER};"
                    + "\n")
