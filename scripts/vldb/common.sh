@@ -19,6 +19,8 @@ ROUNDEND="$ROUNDEND ${VLDB_ROUNDEND_EXTRA:-}"
 DIR[flickr2coco]=~/datasets/qalsh4c/flickr2coco
 DIR[coco2flickr]=~/datasets/qalsh4c/coco2flickr
 DIR[dbpedia1m]=~/datasets/qalsh4c/dbpedia1m
+# Real-vs-generated CIFAR-10 (dgm-eval images, FID Inception-v3 pool3, 2048-d; prepare_dgm_cifar10.py), added for v5.
+for g in stylegan2 iddpm wgangp; do DIR[cifar10-$g]=~/datasets/qalsh4c/cifar10-$g; done
 VENV=/home/jonathanhu237/qalsh4c-results/dasfaa-20261120/venv-hnsw/bin/python
 mkdir -p $V/logs $V/data
 # A number such as index_ms=12.3 from a binary log.

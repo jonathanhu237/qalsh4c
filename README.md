@@ -96,3 +96,10 @@ distance but keeps a bfloat16 copy of B for a speedup of at most 5% (`sysabl.sh`
 `refnf.sh` compares the batched search with the plain one-entry-at-a-time search, `betaabl.sh` varies the budget
 fraction beta through `--qalsh-lines` and `--qalsh-threshold`, and `extra.sh` with `faissx.sh` adds the dimension
 sweep and the Trevi to Notre Dame dataset.
+
+The three real-vs-generated CIFAR-10 datasets (StyleGAN2, iDDPM and WGAN-GP) come from `prepare_dgm_cifar10.py`,
+which embeds the image sets released with dgm-eval by the Inception-v3 network of FID, and `v5.sh` runs them through
+every experiment above with the settings of v4 (the v3 binary, its certified T, filter off). `merge_final8.py` merges
+the v3, v4 and v5 results into one directory for the eight datasets of the paper, from which `make_ann_figure.py`,
+`make_epsweep_figure.py --column`, `make_equal_time_figure.py --column` and `make_param_table.py` produce the figures
+and the speed-parameter table.
