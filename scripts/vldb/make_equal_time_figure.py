@@ -99,8 +99,12 @@ def main() -> None:
 
 
 def write_column(out_path: str, rows: dict, datasets: list[str], placeholder: bool) -> None:
-    """One column wide: an l1 panel above an l2 panel, datasets along x, three bars per dataset."""
+    """One column wide: an l1 panel above an l2 panel, datasets along x, three bars per dataset.
+
+    Bars are mean errors and black dots the largest error of each method, and a dashed line marks eps = 10%.
+    """
     n = len(datasets)
+    ymax = 60.0
     out = [r"""\documentclass[border=3pt]{standalone}
 \usepackage{pgfplots}
 \pgfplotsset{compat=1.18}
@@ -108,7 +112,6 @@ def write_column(out_path: str, rows: dict, datasets: list[str], placeholder: bo
 \definecolor{cq}{HTML}{2A78D6}
 \definecolor{cu}{HTML}{EB6834}
 \definecolor{ct}{HTML}{1BAF7A}
-\pgfplotsset{legend image code/.code={\draw[#1, draw=none] (0cm,-0.1cm) rectangle (0.3cm,0.12cm);}}
 %% Tick labels are expanded, so the arrow must not expand.
 \protected\def\arrowto{\ensuremath{\to}}
 \begin{document}
@@ -124,7 +127,7 @@ def write_column(out_path: str, rows: dict, datasets: list[str], placeholder: bo
     ylabel style={font=\small}, ymajorgrids, grid style={black!12},
     axis x line*=bottom, axis y line*=left, clip=false,
 ]
-""" % (YMIN, YMAX, n - 0.4, ",".join(str(k) for k in range(n)))]
+""" % (YMIN, ymax, n - 0.4, ",".join(str(k) for k in range(n)))]
     for p in (1, 2):
         opts = [r"ylabel={Error, $\ell_%d$ (\%%)}" % p, "ybar=0pt", "bar width=0.24"]
         if p == 2:
@@ -139,13 +142,16 @@ def write_column(out_path: str, rows: dict, datasets: list[str], placeholder: bo
                         r" legend columns=3, /tikz/every even column/.append style={column sep=6pt}}")
         out.append(r"\nextgroupplot[" + ", ".join(opts) + "]\n")
         crosses = []
-        for method, color, label in (("qalsh4c", "cq", "QALSH4C"), ("uniform", "cu", "Uniform"),
-                                     ("quadtree", "ct", "Quadtree")):
+        largest = []
+        for i, (method, color, label) in enumerate((("qalsh4c", "cq", "QALSH4C"), ("uniform", "cu", "Uniform"),
+                                                    ("quadtree", "ct", "Quadtree"))):
             pts = []
             for k, ds in enumerate(datasets):
                 r = rows[f"{ds}_l{p}"]
                 if method in r:
                     pts.append((k, 100 * r[method]["mean"]))
+                    # Bars of one group sit at -w, 0 and +w around the group (bar width w = 0.24, no gap).
+                    largest.append((k + (i - 1) * 0.24, 100 * r[method]["max"]))
                 elif method == "quadtree":
                     crosses.append(k + 0.25)
             # area legend: one swatch per entry instead of the two small bars of the ybar legend.
@@ -153,6 +159,13 @@ def write_column(out_path: str, rows: dict, datasets: list[str], placeholder: bo
                 color, " ".join(f"({x},{v:.3f})" for x, v in pts)) + "\n")
             if p == 1:
                 out.append(r"\addlegendentry{%s}" % label + "\n")
+        if p == 1:
+            out.append(r"\addlegendimage{legend image code/.code={\fill[black] (0.15cm,0cm) circle (1.1pt);}}"
+                       r"\addlegendentry{Largest error}" + "\n")
+            out.append(r"\addlegendimage{line legend, black!60, dashed}\addlegendentry{$\epsilon=10\%$}" + "\n")
+        for x, v in largest:
+            out.append(r"\fill[black] (axis cs:%.2f,%.4f) circle (1.1pt);" % (x, v) + "\n")
+        out.append(r"\draw[black!60, dashed] (axis cs:-0.6,10) -- (axis cs:%g,10);" % (n - 0.4) + "\n")
         for x in crosses:
             out.append(r"\node[ct, font=\scriptsize, inner sep=0pt] at (axis cs:%.2f,%g) {$\times$};" % (x, YMIN * 1.6)
                        + "\n")
