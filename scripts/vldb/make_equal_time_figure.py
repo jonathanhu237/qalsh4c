@@ -148,7 +148,8 @@ def write_column(out_path: str, rows: dict, datasets: list[str], placeholder: bo
                     pts.append((k, 100 * r[method]["mean"]))
                 elif method == "quadtree":
                     crosses.append(k + 0.25)
-            out.append(r"\addplot[fill=%s, draw=white, line width=0.3pt] coordinates {%s};" % (
+            # area legend: one swatch per entry instead of the two small bars of the ybar legend.
+            out.append(r"\addplot[fill=%s, draw=white, line width=0.3pt, area legend] coordinates {%s};" % (
                 color, " ".join(f"({x},{v:.3f})" for x, v in pts)) + "\n")
             if p == 1:
                 out.append(r"\addlegendentry{%s}" % label + "\n")

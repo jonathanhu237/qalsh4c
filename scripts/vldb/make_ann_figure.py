@@ -29,6 +29,8 @@ NAME = {"notredame": "Notre Dame", "flickr2coco": r"Flickr$\to$COCO", "coco2flic
         "cifar10-stylegan2": "StyleGAN2", "cifar10-iddpm": "iDDPM", "cifar10-wgangp": "WGAN-GP"}
 # Layout options and their defaults (four panels per row across the page).
 LAYOUT = {"cols": "4", "width": "5.1cm", "height": "4.0cm", "hsep": "0.45cm", "vsep": "1.7cm", "legend-cols": "6"}
+# ANN indexes differ by marker shape. Open markers (light gray) are ANN-Sum and filled ones (dark gray) ANN-IS, so
+# that color is left for the three sampling methods.
 FAMILY = {"hnsw": ("ch", "*", "o", "HNSW"), "ivfflat": ("cf", "square*", "square", "IVF-Flat"),
           "ivfpq": ("cp", "triangle*", "triangle", "IVF-PQ")}
 
@@ -107,11 +109,10 @@ def main() -> None:
 \usepgfplotslibrary{groupplots}
 \usetikzlibrary{calc}
 \definecolor{cq}{HTML}{2A78D6}
-\definecolor{cu}{HTML}{888888}
-\definecolor{ch}{HTML}{EB6834}
-\definecolor{cf}{HTML}{1BAF7A}
-\definecolor{cp}{HTML}{9B59B6}
+\definecolor{cu}{HTML}{1BAF7A}
 \definecolor{ct}{HTML}{C9A227}
+\colorlet{csum}{black!42}
+\colorlet{cis}{black!72}
 \begin{document}
 \begin{tikzpicture}
 \begin{groupplot}[
@@ -126,22 +127,25 @@ def main() -> None:
     for k, (ds, pts, uniform, quad, qalsh, exact) in enumerate(panels):
         px = [x for kind in pts.values() for v in kind.values() for x, _ in v] + [x for x, _ in uniform + quad + qalsh]
         px.append(exact)
-        opts = [f"title={{{NAME.get(ds, ds)}}}", "xlabel={Time (s)}",
+        opts = [f"title={{{NAME.get(ds, ds)}}}",
                 f"xmin={10 ** (math.floor(math.log10(min(px)) * 2) / 2):g}",
                 f"xmax={10 ** (math.ceil(math.log10(max(px)) * 2) / 2):g}"]
         if k % cols == 0:
             opts.append("ylabel={Mean error (\\%)}")
+        if k >= len(panels) - cols:
+            # Only the bottom row names the x axis.
+            opts.append("xlabel={Time (s)}")
         if k == 0:
             opts.append(r"legend to name=annlegend, legend columns=%s, legend style={draw=none, font=\footnotesize,"
                         r" /tikz/every even column/.append style={column sep=9pt}}" % lay["legend-cols"])
         out.append(r"\nextgroupplot[" + ", ".join(opts) + "]\n")
         for fam, (color, filled, hollow, label) in FAMILY.items():
             s = sorted(pts["sum"].get(fam, []))
-            out.append(r"\addplot[forget plot, only marks, %s, mark=%s, mark options={fill=white}] coordinates {%s};" % (
-                color, hollow, " ".join(f"({x:.3f},{y:.4f})" for x, y in s if y > 0)) + "\n")
+            out.append(r"\addplot[forget plot, only marks, csum, mark=%s, mark options={fill=white}] coordinates {%s};" % (
+                hollow, " ".join(f"({x:.3f},{y:.4f})" for x, y in s if y > 0)) + "\n")
             s = sorted(pts["is"].get(fam, []))
-            out.append(r"\addplot[forget plot, only marks, %s, mark=%s] coordinates {%s};" % (
-                color, filled, " ".join(f"({x:.3f},{y:.4f})" for x, y in s if y > 0)) + "\n")
+            out.append(r"\addplot[forget plot, only marks, cis, mark=%s] coordinates {%s};" % (
+                filled, " ".join(f"({x:.3f},{y:.4f})" for x, y in s if y > 0)) + "\n")
         out.append(r"\addplot[forget plot, cu, thick, mark=*, mark size=1.2pt] coordinates {%s};" % (
             " ".join(f"({x:.3f},{y:.4f})" for x, y in uniform)) + "\n")
         out.append(r"\addplot[forget plot, ct, thick, mark=pentagon*, mark size=1.4pt] coordinates {%s};" % (
@@ -151,10 +155,10 @@ def main() -> None:
         if k == 0:
             # Legend entries are drawn explicitly, so a family without points in a panel cannot shift them.
             for fam, (color, filled, hollow, label) in FAMILY.items():
-                out.append(r"\addlegendimage{only marks, %s, mark=%s, mark options={fill=white}}\addlegendentry{%s-Sum}"
-                           % (color, hollow, label) + "\n")
-                out.append(r"\addlegendimage{only marks, %s, mark=%s}\addlegendentry{%s-IS}" % (color, filled, label)
-                           + "\n")
+                out.append(r"\addlegendimage{only marks, cis, mark=%s}\addlegendentry{%s}" % (filled, label) + "\n")
+            out.append(r"\addlegendimage{only marks, csum, mark=o, mark options={fill=white}}\addlegendentry{ANN-Sum}"
+                       + "\n")
+            out.append(r"\addlegendimage{only marks, cis, mark=*}\addlegendentry{ANN-IS}" + "\n")
             out.append(r"\addlegendimage{cu, thick, mark=*, mark size=1.2pt}\addlegendentry{Uniform}" + "\n")
             out.append(r"\addlegendimage{ct, thick, mark=pentagon*, mark size=1.4pt}\addlegendentry{Quadtree}" + "\n")
             out.append(r"\addlegendimage{cq, very thick, mark=diamond*, mark size=2.4pt}\addlegendentry{QALSH4C}" + "\n")

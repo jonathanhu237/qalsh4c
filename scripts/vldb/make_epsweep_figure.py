@@ -3,7 +3,8 @@
 Four panels against eps (log): the largest observed relative error for l1 and for l2, with the line error = eps, and
 the end-to-end time of QALSH4C relative to the best exact baseline for l1 and for l2: the mean end-to-end time of the
 cost runs (eps = 0.1) plus the change in the sampling stage from eps = 0.1 to eps (two runs of the stage through the
-same precomputed-weights path, so loading the vectors cancels).
+same precomputed-weights path, so loading the vectors cancels). The error panels draw the range of the largest error
+over the datasets as a gray band with its top as a line, and the time panels draw one line per dataset.
 
 Usage: python3 make_epsweep_figure.py epsweep.jsonl OUT.tex COST_SUMMARY.json [COST_SUMMARY.json ...] [--placeholder]
 """
@@ -52,10 +53,11 @@ def main() -> None:
     out = [r"""\documentclass[border=2pt]{standalone}
 \usepackage{pgfplots}
 \pgfplotsset{compat=1.18}
-\usepgfplotslibrary{groupplots}
+\usepgfplotslibrary{groupplots,fillbetween}
 \usetikzlibrary{calc,plotmarks}
 % Legends stored by name expand their text, so the arrow must not expand.
 \protected\def\arrowto{\ensuremath{\to}}
+\colorlet{band}{black!55}
 """]
     for d in datasets:
         out.append(r"\definecolor{%s}{HTML}{%s}" % (CNAME[d], COLOR[d]) + "\n")
@@ -79,21 +81,32 @@ def main() -> None:
         if ylabel:
             opts.append(f"ylabel={{{ylabel}}}")
         if k == 0:
-            opts.append(r"legend to name=epslegend, legend columns=4, legend cell align=left, legend style={draw=none, font=\footnotesize,"
-                        r" /tikz/every even column/.append style={column sep=6pt}}")
+            opts.append(r"legend to name=epslegend, legend columns=4, legend cell align=left, legend style={draw=none,"
+                        r" font=\footnotesize, /tikz/every even column/.append style={column sep=8pt}}")
         out.append(r"\nextgroupplot[" + ", ".join(opts) + "]\n")
-        series = err if kind == "err" else rel
-        for d in datasets:
-            pts = sorted(series.get((d, p), []))
-            out.append(r"\addplot[forget plot, %s, mark=%s] coordinates {%s};" % (
-                CNAME[d], MARK[d], " ".join(f"({x},{y:.4f})" for x, y in pts)) + "\n")
         if kind == "err":
+            # The range of the largest error over the datasets, and its top.
+            xs = sorted({x for d in datasets for x, _ in err.get((d, p), [])})
+            by = {x: [y for d in datasets for xx, y in err.get((d, p), []) if xx == x] for x in xs}
+            hi = " ".join(f"({x},{max(by[x]):.4f})" for x in xs)
+            lo = " ".join(f"({x},{min(by[x]):.4f})" for x in xs)
+            out.append(r"\addplot[forget plot, name path=hi%d, band, mark=*] coordinates {%s};" % (k, hi) + "\n")
+            out.append(r"\addplot[forget plot, name path=lo%d, draw=none] coordinates {%s};" % (k, lo) + "\n")
+            out.append(r"\addplot[forget plot, band, fill opacity=0.25, draw=none] fill between[of=hi%d and lo%d];"
+                       % (k, k) + "\n")
             out.append(r"\addplot[forget plot, black!60, dashed, domain=0.008:0.38, samples=2] {100*x};" + "\n")
         else:
+            for d in datasets:
+                pts = sorted(rel.get((d, p), []))
+                out.append(r"\addplot[forget plot, %s, mark=%s] coordinates {%s};" % (
+                    CNAME[d], MARK[d], " ".join(f"({x},{y:.4f})" for x, y in pts)) + "\n")
             out.append(r"\addplot[forget plot, black!60, dashed, domain=0.008:0.38, samples=2] {1};" + "\n")
         if k == 0:
             for d in datasets:
                 out.append(r"\addlegendimage{%s, mark=%s}\addlegendentry{%s}" % (CNAME[d], MARK[d], NAME[d]) + "\n")
+            out.append(r"\addlegendimage{area legend, fill=band!25, draw=band!25}"
+                       r"\addlegendentry{Range of the largest error}" + "\n")
+            out.append(r"\addlegendimage{band, mark=*}\addlegendentry{Largest error}" + "\n")
             out.append(r"\addlegendimage{black!60, dashed}\addlegendentry{$\epsilon$ or linear scan}" + "\n")
     out.append("\\end{groupplot}\n")
     out.append(r"\node[anchor=south] at ($(group c1r1.north west)!0.5!(group c4r1.north east)+(0,12pt)$)"
