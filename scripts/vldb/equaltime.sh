@@ -8,7 +8,8 @@ source $(dirname $(readlink -f $0))/common.sh
 python3 $SCRIPTS/summarize_cost.py $V --json $V/cost_summary.json > /dev/null
 # recalib.py reads the exact distances and the certified T from the results directory.
 ln -sfn $F/exact $V/exact
-[ -e $V/kappa.txt ] || ln -s $F/kappa.txt $V/kappa.txt
+# The table of certified T that the rest of the run uses (VLDB_KAPPA, see common.sh), not the DASFAA one.
+[ -e $V/kappa.txt ] || ln -s $KAPPA $V/kappa.txt
 OUT=$V/validate.txt
 touch $OUT
 BUDGETS=$(python3 - "$@" <<EOF
