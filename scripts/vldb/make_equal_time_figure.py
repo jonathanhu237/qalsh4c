@@ -101,7 +101,8 @@ def main() -> None:
 def write_column(out_path: str, rows: dict, datasets: list[str], placeholder: bool) -> None:
     """One column wide: an l1 panel above an l2 panel, datasets along x, three bars per dataset.
 
-    Bars are mean errors and black dots the largest error of each method, and a dashed line marks eps = 10%.
+    Bars are mean errors, a whisker from each bar reaches the largest error of that method, and a dashed line marks
+    eps = 10%.
     """
     n = len(datasets)
     ymax = 60.0
@@ -118,7 +119,7 @@ def write_column(out_path: str, rows: dict, datasets: list[str], placeholder: bo
 \begin{tikzpicture}
 \begin{groupplot}[
     group style={group size=1 by 2, vertical sep=0.35cm, x descriptions at=edge bottom},
-    width=8.6cm, height=3.3cm,
+    width=8.6cm, height=3.6cm,
     ymode=log, log origin=infty, ymin=%g, ymax=%g,
     xmin=-0.6, xmax=%g,
     xtick={%s},
@@ -139,7 +140,7 @@ def write_column(out_path: str, rows: dict, datasets: list[str], placeholder: bo
             opts.append("xticklabels={}")
         if p == 1:
             opts.append(r"legend style={draw=none, fill=none, font=\small, at={(0.5,1.04)}, anchor=south,"
-                        r" legend columns=3, /tikz/every even column/.append style={column sep=6pt}}")
+                        r" legend columns=4, /tikz/every even column/.append style={column sep=5pt}}")
         out.append(r"\nextgroupplot[" + ", ".join(opts) + "]\n")
         crosses = []
         largest = []
@@ -151,7 +152,7 @@ def write_column(out_path: str, rows: dict, datasets: list[str], placeholder: bo
                 if method in r:
                     pts.append((k, 100 * r[method]["mean"]))
                     # Bars of one group sit at -w, 0 and +w around the group (bar width w = 0.24, no gap).
-                    largest.append((k + (i - 1) * 0.24, 100 * r[method]["max"]))
+                    largest.append((k + (i - 1) * 0.24, 100 * r[method]["mean"], 100 * r[method]["max"]))
                 elif method == "quadtree":
                     crosses.append(k + 0.25)
             # area legend: one swatch per entry instead of the two small bars of the ybar legend.
@@ -160,12 +161,18 @@ def write_column(out_path: str, rows: dict, datasets: list[str], placeholder: bo
             if p == 1:
                 out.append(r"\addlegendentry{%s}" % label + "\n")
         if p == 1:
-            out.append(r"\addlegendimage{legend image code/.code={\fill[black] (0.15cm,0cm) circle (1.1pt);}}"
-                       r"\addlegendentry{Largest error}" + "\n")
-            out.append(r"\addlegendimage{line legend, black!60, dashed}\addlegendentry{$\epsilon=10\%$}" + "\n")
-        for x, v in largest:
-            out.append(r"\fill[black] (axis cs:%.2f,%.4f) circle (1.1pt);" % (x, v) + "\n")
-        out.append(r"\draw[black!60, dashed] (axis cs:-0.6,10) -- (axis cs:%g,10);" % (n - 0.4) + "\n")
+            out.append(r"\addlegendimage{legend image code/.code={\draw[black!75, line width=0.5pt] (0.15cm,-0.1cm) --"
+                       r" (0.15cm,0.12cm) (0.07cm,0.12cm) -- (0.23cm,0.12cm);}}\addlegendentry{Largest}" + "\n")
+        # Whiskers from the top of each bar to the largest error, with a cap.
+        for x, top, v in largest:
+            out.append(r"\draw[black!75, line width=0.5pt] (axis cs:%.2f,%.4f) -- (axis cs:%.2f,%.4f)"
+                       r" (axis cs:%.2f,%.4f) -- (axis cs:%.2f,%.4f);" % (x, top, x, v, x - 0.07, v, x + 0.07, v) + "\n")
+        out.append(r"\draw[black!60, dashed, line width=0.6pt] (axis cs:-0.6,10) -- (axis cs:%g,10);" % (n - 0.4)
+                   + "\n")
+        # The bars cover the x axis line, so draw the baseline again on top of them.
+        out.append(r"\draw[black] (axis cs:-0.6,%g) -- (axis cs:%g,%g);" % (YMIN, n - 0.4, YMIN) + "\n")
+        out.append(r"\node[black!65, font=\scriptsize, anchor=south, inner sep=1.5pt] at (axis cs:2.5,10)"
+                   r" {$\epsilon=10\%$};" + "\n")
         for x in crosses:
             out.append(r"\node[ct, font=\scriptsize, inner sep=0pt] at (axis cs:%.2f,%g) {$\times$};" % (x, YMIN * 1.6)
                        + "\n")
