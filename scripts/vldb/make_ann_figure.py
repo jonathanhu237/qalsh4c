@@ -12,7 +12,8 @@ One panel per dataset, four per row, end-to-end time (log) against mean relative
   exact     the best exact baseline of the cost runs, as a vertical line.
 
 Usage: python3 make_ann_figure.py anncmp.jsonl OUT.tex COST_SUMMARY.json [COST_SUMMARY.json ...] [--placeholder]
-       [--datasets p53 trevi notredame enron flickr2coco coco2flickr dbpedia1m]
+       [--cols 4] [--width 5.1cm] [--height 4.0cm] [--hsep 0.45cm] [--vsep 1.7cm] [--legend-cols 6]
+       [--datasets p53 trevi coco2flickr cifar10-stylegan2 cifar10-iddpm cifar10-wgangp dbpedia1m enron]
 """
 
 from __future__ import annotations
@@ -24,7 +25,10 @@ import sys
 from collections import defaultdict
 
 NAME = {"notredame": "Notre Dame", "flickr2coco": r"Flickr$\to$COCO", "coco2flickr": r"COCO$\to$Flickr",
-        "dbpedia1m": "DBpedia", "dbpedia": "DBpedia (200k)", "trevi": "Trevi", "p53": "P53", "enron": "Enron"}
+        "dbpedia1m": "DBpedia", "dbpedia": "DBpedia (200k)", "trevi": "Trevi", "p53": "P53", "enron": "Enron",
+        "cifar10-stylegan2": "StyleGAN2", "cifar10-iddpm": "iDDPM", "cifar10-wgangp": "WGAN-GP"}
+# Layout options and their defaults (four panels per row across the page).
+LAYOUT = {"cols": "4", "width": "5.1cm", "height": "4.0cm", "hsep": "0.45cm", "vsep": "1.7cm", "legend-cols": "6"}
 FAMILY = {"hnsw": ("ch", "*", "o", "HNSW"), "ivfflat": ("cf", "square*", "square", "IVF-Flat"),
           "ivfpq": ("cp", "triangle*", "triangle", "IVF-PQ")}
 
@@ -32,7 +36,15 @@ FAMILY = {"hnsw": ("ch", "*", "o", "HNSW"), "ivfflat": ("cf", "square*", "square
 def main() -> None:
     args = [a for a in sys.argv[1:] if a != "--placeholder"]
     placeholder = "--placeholder" in sys.argv
-    datasets = ["p53", "trevi", "notredame", "enron", "flickr2coco", "coco2flickr", "dbpedia1m"]
+    datasets = ["p53", "trevi", "coco2flickr", "cifar10-stylegan2", "cifar10-iddpm", "cifar10-wgangp", "dbpedia1m",
+                "enron"]
+    lay = dict(LAYOUT)
+    for key in LAYOUT:
+        if f"--{key}" in args:
+            i = args.index(f"--{key}")
+            lay[key] = args[i + 1]
+            del args[i:i + 2]
+    cols = int(lay["cols"])
     if "--datasets" in args:
         i = args.index("--datasets")
         datasets = args[i + 1:]
@@ -103,25 +115,25 @@ def main() -> None:
 \begin{document}
 \begin{tikzpicture}
 \begin{groupplot}[
-    group style={group size=4 by %d, horizontal sep=0.45cm, vertical sep=1.6cm, y descriptions at=edge left},
-    width=5.1cm, height=4.0cm,
+    group style={group size=%d by %d, horizontal sep=%s, vertical sep=%s, y descriptions at=edge left},
+    width=%s, height=%s,
     xmode=log, ymode=log, ymin=%g, ymax=%g,
     ymajorgrids, xmajorgrids, grid style={black!10},
     tick label style={font=\footnotesize}, label style={font=\small}, title style={font=\small, yshift=-4pt},
     every axis plot/.append style={mark size=1.7pt},
 ]
-""" % ((len(panels) + 3) // 4, ymin, ymax)]
+""" % (cols, (len(panels) + cols - 1) // cols, lay["hsep"], lay["vsep"], lay["width"], lay["height"], ymin, ymax)]
     for k, (ds, pts, uniform, quad, qalsh, exact) in enumerate(panels):
         px = [x for kind in pts.values() for v in kind.values() for x, _ in v] + [x for x, _ in uniform + quad + qalsh]
         px.append(exact)
         opts = [f"title={{{NAME.get(ds, ds)}}}", "xlabel={Time (s)}",
                 f"xmin={10 ** (math.floor(math.log10(min(px)) * 2) / 2):g}",
                 f"xmax={10 ** (math.ceil(math.log10(max(px)) * 2) / 2):g}"]
-        if k % 4 == 0:
+        if k % cols == 0:
             opts.append("ylabel={Mean error (\\%)}")
         if k == 0:
-            opts.append(r"legend to name=annlegend, legend columns=6, legend style={draw=none, font=\footnotesize,"
-                        r" /tikz/every even column/.append style={column sep=4pt}}")
+            opts.append(r"legend to name=annlegend, legend columns=%s, legend style={draw=none, font=\footnotesize,"
+                        r" /tikz/every even column/.append style={column sep=9pt}}" % lay["legend-cols"])
         out.append(r"\nextgroupplot[" + ", ".join(opts) + "]\n")
         for fam, (color, filled, hollow, label) in FAMILY.items():
             s = sorted(pts["sum"].get(fam, []))
@@ -150,7 +162,7 @@ def main() -> None:
         out.append(r"\draw[black!70, dashed, thick] (axis cs:%g,%g) -- (axis cs:%g,%g);" % (exact, ymin, exact, ymax)
                    + "\n")
     out.append("\\end{groupplot}\n")
-    out.append(r"\node[anchor=south] at ($(group c1r1.north west)!0.5!(group c4r1.north east)+(0,14pt)$)"
+    out.append(r"\node[anchor=south] at ($(group c1r1.north west)!0.5!(group c%dr1.north east)+(0,14pt)$)" % cols +
                r" {\pgfplotslegendfromname{annlegend}};" + "\n")
     if placeholder:
         out.append(r"\node[red, opacity=0.45, font=\Huge\bfseries] at (current bounding box.center) {PLACEHOLDER};"

@@ -4,7 +4,8 @@ For every dataset and norm: the mean relative error of QALSH4C, and of uniform a
 samples as fit in QALSH4C's mean end-to-end time, on a log axis so that ratios read the same on every dataset; a
 cross marks a quadtree whose crude distances alone take longer than QALSH4C.
 
-Usage: python3 make_equal_time_figure.py OUT.tex JSON [JSON ...] [--datasets p53 trevi ...] [--placeholder]
+Usage: python3 make_equal_time_figure.py OUT.tex JSON [JSON ...] [--column] [--datasets p53 trevi ...] [--placeholder]
+  --column  one column wide: an l1 panel above an l2 panel, one group of three bars per dataset
 """
 
 from __future__ import annotations
@@ -14,14 +15,17 @@ import sys
 
 NAME = {"p53": "P53", "trevi": "Trevi", "notredame": "Notre Dame", "flickr2coco": r"Flickr$\to$COCO",
         "coco2flickr": r"COCO$\to$Flickr", "dbpedia1m": "DBpedia", "dbpedia": "DBpedia", "enron": "Enron",
-        "gist": "GIST"}
+        "gist": "GIST", "cifar10-stylegan2": "StyleGAN2", "cifar10-iddpm": "iDDPM", "cifar10-wgangp": "WGAN-GP"}
 YMIN, YMAX = 0.05, 10.0
 
 
 def main() -> None:
     args = [a for a in sys.argv[1:] if a != "--placeholder"]
     placeholder = "--placeholder" in sys.argv
-    datasets = ["p53", "trevi", "notredame", "flickr2coco", "coco2flickr", "dbpedia1m", "enron"]
+    column = "--column" in args
+    args = [a for a in args if a != "--column"]
+    datasets = ["p53", "trevi", "coco2flickr", "cifar10-stylegan2", "cifar10-iddpm", "cifar10-wgangp", "dbpedia1m",
+                "enron"]
     if "--datasets" in args:
         i = args.index("--datasets")
         datasets = args[i + 1:]
@@ -31,6 +35,9 @@ def main() -> None:
     for path in paths:
         rows.update(json.load(open(path)))
     datasets = [d for d in datasets if f"{d}_l1" in rows]
+    if column:
+        write_column(out_path, rows, datasets, placeholder)
+        return
     bars = {"qalsh4c": [], "uniform": [], "quadtree": []}
     crosses, labels, ticks = [], [], []
     for k, ds in enumerate(datasets):
@@ -83,6 +90,72 @@ def main() -> None:
     for x, name in labels:
         out.append(r"\node[font=\small, anchor=north] at (axis cs:%.1f,%g) [yshift=-16pt] {%s};" % (x, YMIN, name) + "\n")
     out.append("\\end{axis}\n")
+    if placeholder:
+        out.append(r"\node[red, opacity=0.45, font=\Huge\bfseries] at (current bounding box.center) {PLACEHOLDER};"
+                   + "\n")
+    out.append("\\end{tikzpicture}\n\\end{document}\n")
+    with open(out_path, "w") as f:
+        f.write("".join(out))
+
+
+def write_column(out_path: str, rows: dict, datasets: list[str], placeholder: bool) -> None:
+    """One column wide: an l1 panel above an l2 panel, datasets along x, three bars per dataset."""
+    n = len(datasets)
+    out = [r"""\documentclass[border=3pt]{standalone}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepgfplotslibrary{groupplots}
+\definecolor{cq}{HTML}{2A78D6}
+\definecolor{cu}{HTML}{EB6834}
+\definecolor{ct}{HTML}{1BAF7A}
+\pgfplotsset{legend image code/.code={\draw[#1, draw=none] (0cm,-0.1cm) rectangle (0.3cm,0.12cm);}}
+%% Tick labels are expanded, so the arrow must not expand.
+\protected\def\arrowto{\ensuremath{\to}}
+\begin{document}
+\begin{tikzpicture}
+\begin{groupplot}[
+    group style={group size=1 by 2, vertical sep=0.35cm, x descriptions at=edge bottom},
+    width=8.6cm, height=3.3cm,
+    ymode=log, log origin=infty, ymin=%g, ymax=%g,
+    xmin=-0.6, xmax=%g,
+    xtick={%s},
+    major x tick style={draw=none},
+    ytick={0.1,1,10}, yticklabels={0.1,1,10}, tick label style={font=\footnotesize},
+    ylabel style={font=\small}, ymajorgrids, grid style={black!12},
+    axis x line*=bottom, axis y line*=left, clip=false,
+]
+""" % (YMIN, YMAX, n - 0.4, ",".join(str(k) for k in range(n)))]
+    for p in (1, 2):
+        opts = [r"ylabel={Error, $\ell_%d$ (\%%)}" % p, "ybar=0pt", "bar width=0.24"]
+        if p == 2:
+            # Dataset names only under the bottom panel (set here: math in the group options is expanded early).
+            opts.append("xticklabels={%s}" % ",".join(NAME.get(d, d).replace(r"$\to$", r"\arrowto{}")
+                                                       for d in datasets))
+            opts.append(r"xticklabel style={font=\footnotesize, rotate=30, anchor=north east, inner sep=1pt}")
+        else:
+            opts.append("xticklabels={}")
+        if p == 1:
+            opts.append(r"legend style={draw=none, fill=none, font=\small, at={(0.5,1.04)}, anchor=south,"
+                        r" legend columns=3, /tikz/every even column/.append style={column sep=6pt}}")
+        out.append(r"\nextgroupplot[" + ", ".join(opts) + "]\n")
+        crosses = []
+        for method, color, label in (("qalsh4c", "cq", "QALSH4C"), ("uniform", "cu", "Uniform"),
+                                     ("quadtree", "ct", "Quadtree")):
+            pts = []
+            for k, ds in enumerate(datasets):
+                r = rows[f"{ds}_l{p}"]
+                if method in r:
+                    pts.append((k, 100 * r[method]["mean"]))
+                elif method == "quadtree":
+                    crosses.append(k + 0.25)
+            out.append(r"\addplot[fill=%s, draw=white, line width=0.3pt] coordinates {%s};" % (
+                color, " ".join(f"({x},{v:.3f})" for x, v in pts)) + "\n")
+            if p == 1:
+                out.append(r"\addlegendentry{%s}" % label + "\n")
+        for x in crosses:
+            out.append(r"\node[ct, font=\scriptsize, inner sep=0pt] at (axis cs:%.2f,%g) {$\times$};" % (x, YMIN * 1.6)
+                       + "\n")
+    out.append("\\end{groupplot}\n")
     if placeholder:
         out.append(r"\node[red, opacity=0.45, font=\Huge\bfseries] at (current bounding box.center) {PLACEHOLDER};"
                    + "\n")

@@ -14,15 +14,19 @@ import json
 import sys
 from collections import defaultdict
 
-ORDER = ["p53", "trevi", "notredame", "flickr2coco", "coco2flickr", "dbpedia1m", "enron"]
+ORDER = ["p53", "trevi", "coco2flickr", "cifar10-stylegan2", "cifar10-iddpm", "cifar10-wgangp", "dbpedia1m", "enron"]
 NAME = {"p53": "P53", "trevi": "Trevi", "notredame": "Notre Dame", "flickr2coco": r"Flickr\arrowto{}COCO",
-        "coco2flickr": r"COCO\arrowto{}Flickr", "dbpedia1m": "DBpedia", "enron": "Enron"}
+        "coco2flickr": r"COCO\arrowto{}Flickr", "dbpedia1m": "DBpedia", "enron": "Enron",
+        "cifar10-stylegan2": "StyleGAN2", "cifar10-iddpm": "iDDPM", "cifar10-wgangp": "WGAN-GP"}
 CNAME = {"p53": "ca", "trevi": "cb", "notredame": "cc", "flickr2coco": "cd", "coco2flickr": "ce",
-         "dbpedia1m": "cf", "enron": "cg"}
+         "dbpedia1m": "cf", "enron": "cg", "cifar10-stylegan2": "ch", "cifar10-iddpm": "ci", "cifar10-wgangp": "cj"}
 COLOR = {"p53": "2A78D6", "trevi": "EB6834", "notredame": "1BAF7A", "flickr2coco": "9B59B6",
-         "coco2flickr": "E5B012", "dbpedia1m": "D6457A", "enron": "5B6B7A"}
+         # Eight colors picked to stay apart in OKLab for normal, deutan and protan vision (min 15.7 / 10.8 / 11.0).
+         "coco2flickr": "66AA99", "cifar10-stylegan2": "881166", "cifar10-iddpm": "5533AA", "cifar10-wgangp": "775500",
+         "dbpedia1m": "0000EE", "enron": "996688"}
 MARK = {"p53": "*", "trevi": "square*", "notredame": "triangle*", "flickr2coco": "diamond*", "coco2flickr": "pentagon*",
-        "dbpedia1m": "o", "enron": "square"}
+        "dbpedia1m": "o", "enron": "square", "cifar10-stylegan2": "triangle*", "cifar10-iddpm": "diamond*",
+        "cifar10-wgangp": "triangle"}
 
 
 def main() -> None:
